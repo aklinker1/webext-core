@@ -7,6 +7,7 @@
 ### 🩹 Fixes
 
 - Inline `is-potential-custom-element-name` ([`eff4212`](https://github.com/aklinker1/webext-core/commit/eff4212433fbd2fd01f5656ae513102d5300b189))
+- Include `LICENSE` in NPM package ([`4b07207`](https://github.com/aklinker1/webext-core/commit/4b0720741de63631f0c712636ea3b9d6ff8a7fd8))
 
 ### 🏡 Chore
 

@@ -4,6 +4,10 @@
 
 [compare changes](https://github.com/aklinker1/webext-core/compare/job-scheduler-v3.0.0...job-scheduler-v3.0.1)
 
+### 🩹 Fixes
+
+- Include `LICENSE` in NPM package ([`4b07207`](https://github.com/aklinker1/webext-core/commit/4b0720741de63631f0c712636ea3b9d6ff8a7fd8))
+
 ### 🏡 Chore
 
 - **deps**: Upgrade `@aklinker1/buildc` to v2 ([`57e3745`](https://github.com/aklinker1/webext-core/commit/57e3745a649fa78cf84bd4f6fa8d3fda8c1531fe))
