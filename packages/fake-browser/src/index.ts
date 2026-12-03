@@ -8,6 +8,7 @@ import { runtime, RuntimeOverrides } from './apis/runtime';
 import { storage, StorageOverrides } from './apis/storage';
 import { tabs, TabsOverrides } from './apis/tabs';
 import { webNavigation, WebNavigationOverrides } from './apis/webNavigation';
+import { webRequest, WebRequestOverrides } from './apis/webRequest';
 import { WindowOverrides, windows } from './apis/windows';
 import { base } from './base';
 
@@ -27,6 +28,7 @@ export interface BrowserOverrides {
   storage: StorageOverrides;
   tabs: TabsOverrides;
   webNavigation: WebNavigationOverrides;
+  webRequest: WebRequestOverrides;
   windows: WindowOverrides;
 }
 
@@ -50,6 +52,7 @@ const overrides: BrowserOverrides = {
   storage,
   tabs,
   webNavigation,
+  webRequest,
   windows,
   action,
 };
