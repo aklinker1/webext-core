@@ -10,7 +10,96 @@ import { focusedWindowId } from './windows';
 const WINDOW_ID_CURRENT = -2;
 const WINDOW_ID_NONE = -1;
 
-export type WebRequestOverrides = Pick<typeof Browser.webRequest, 'handlerBehaviorChanged'> & {
+const IgnoredActionType = {
+  AUTH_CREDENTIALS: 'auth_credentials',
+  REDIRECT: 'redirect',
+  REQUEST_HEADERS: 'request_headers',
+  RESPONSE_HEADERS: 'response_headers',
+} as typeof Browser.webRequest.IgnoredActionType;
+
+const OnAuthRequiredOptions = {
+  RESPONSE_HEADERS: 'responseHeaders',
+  BLOCKING: 'blocking',
+  ASYNC_BLOCKING: 'asyncBlocking',
+  EXTRA_HEADERS: 'extraHeaders',
+} as typeof Browser.webRequest.OnAuthRequiredOptions;
+
+const OnBeforeRedirectOptions = {
+  RESPONSE_HEADERS: 'responseHeaders',
+  EXTRA_HEADERS: 'extraHeaders',
+} as typeof Browser.webRequest.OnBeforeRedirectOptions;
+
+const OnBeforeRequestOptions = {
+  BLOCKING: 'blocking',
+  REQUEST_BODY: 'requestBody',
+  EXTRA_HEADERS: 'extraHeaders',
+} as typeof Browser.webRequest.OnBeforeRequestOptions;
+
+const OnBeforeSendHeadersOptions = {
+  REQUEST_HEADERS: 'requestHeaders',
+  BLOCKING: 'blocking',
+  EXTRA_HEADERS: 'extraHeaders',
+} as typeof Browser.webRequest.OnBeforeSendHeadersOptions;
+
+const OnCompletedOptions = {
+  RESPONSE_HEADERS: 'responseHeaders',
+  EXTRA_HEADERS: 'extraHeaders',
+} as typeof Browser.webRequest.OnCompletedOptions;
+
+const OnErrorOccurredOptions = {
+  EXTRA_HEADERS: 'extraHeaders',
+} as typeof Browser.webRequest.OnErrorOccurredOptions;
+
+const OnHeadersReceivedOptions = {
+  BLOCKING: 'blocking',
+  EXTRA_HEADERS: 'extraHeaders',
+  RESPONSE_HEADERS: 'responseHeaders',
+  SECURITY_INFO: 'securityInfo',
+  SECURITY_INFO_RAW_DER: 'securityInfoRawDer',
+} as typeof Browser.webRequest.OnHeadersReceivedOptions;
+
+const OnResponseStartedOptions = {
+  RESPONSE_HEADERS: 'responseHeaders',
+  EXTRA_HEADERS: 'extraHeaders',
+} as typeof Browser.webRequest.OnResponseStartedOptions;
+
+const OnSendHeadersOptions = {
+  REQUEST_HEADERS: 'requestHeaders',
+  EXTRA_HEADERS: 'extraHeaders',
+} as typeof Browser.webRequest.OnSendHeadersOptions;
+
+const ResourceType = {
+  MAIN_FRAME: 'main_frame',
+  SUB_FRAME: 'sub_frame',
+  STYLESHEET: 'stylesheet',
+  SCRIPT: 'script',
+  IMAGE: 'image',
+  FONT: 'font',
+  OBJECT: 'object',
+  XMLHTTPREQUEST: 'xmlhttprequest',
+  PING: 'ping',
+  CSP_REPORT: 'csp_report',
+  MEDIA: 'media',
+  WEBSOCKET: 'websocket',
+  WEBBUNDLE: 'webbundle',
+  OTHER: 'other',
+} as typeof Browser.webRequest.ResourceType;
+
+export type WebRequestOverrides = Pick<
+  typeof Browser.webRequest,
+  | 'handlerBehaviorChanged'
+  | 'IgnoredActionType'
+  | 'OnAuthRequiredOptions'
+  | 'OnBeforeRedirectOptions'
+  | 'OnBeforeRequestOptions'
+  | 'OnBeforeSendHeadersOptions'
+  | 'OnCompletedOptions'
+  | 'OnErrorOccurredOptions'
+  | 'OnHeadersReceivedOptions'
+  | 'OnResponseStartedOptions'
+  | 'OnSendHeadersOptions'
+  | 'ResourceType'
+> & {
   resetState(): void;
   onActionIgnored: EventForTesting<
     [
@@ -132,8 +221,7 @@ function applyExtraInfoSpec<
   extraInfoSpec: TExtraInfoSpec | undefined,
   options?: DefineWebRequestEventOptions<TDetails, TExtraInfoSpec>,
 ): TDetails {
-  let result = details;
-  let cloned = false;
+  let result = structuredClone(details);
 
   if (options?.extraInfoFields) {
     for (const [field, requiredOptions] of Object.entries(options.extraInfoFields) as [
@@ -143,10 +231,6 @@ function applyExtraInfoSpec<
       if (!requiredOptions || !(field in result) || result[field] === undefined) continue;
       const isAllowed = requiredOptions.some((opt) => extraInfoSpec?.includes(opt));
       if (!isAllowed) {
-        if (!cloned) {
-          result = { ...result };
-          cloned = true;
-        }
         delete result[field];
       }
     }
@@ -335,6 +419,18 @@ const onSendHeaders = defineWebRequestEvent<
 });
 
 export const webRequest: WebRequestOverrides = {
+  // Enums
+  IgnoredActionType,
+  OnAuthRequiredOptions,
+  OnBeforeRedirectOptions,
+  OnBeforeRequestOptions,
+  OnBeforeSendHeadersOptions,
+  OnCompletedOptions,
+  OnErrorOccurredOptions,
+  OnHeadersReceivedOptions,
+  OnResponseStartedOptions,
+  OnSendHeadersOptions,
+  ResourceType,
   resetState() {
     onActionIgnored.removeAllListeners();
     onAuthRequired.removeAllListeners();

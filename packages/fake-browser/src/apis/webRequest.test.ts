@@ -27,8 +27,21 @@ describe('Fake WebRequest API', () => {
     fakeBrowser.reset();
   });
 
-  it('should expose constants and all webRequest events with trigger and removeAllListeners', () => {
+  it('should expose constants, runtime enums, and all webRequest events with trigger and removeAllListeners', () => {
     expect(fakeBrowser.webRequest.MAX_HANDLER_BEHAVIOR_CHANGED_CALLS_PER_10_MINUTES).toBe(20);
+    expect<string>(fakeBrowser.webRequest.ResourceType.SCRIPT).toBe('script');
+    expect<string>(fakeBrowser.webRequest.ResourceType.XMLHTTPREQUEST).toBe('xmlhttprequest');
+    expect<string>(fakeBrowser.webRequest.OnBeforeRequestOptions.REQUEST_BODY).toBe('requestBody');
+    expect<string>(fakeBrowser.webRequest.OnBeforeSendHeadersOptions.REQUEST_HEADERS).toBe(
+      'requestHeaders',
+    );
+    expect<string>(fakeBrowser.webRequest.OnHeadersReceivedOptions.SECURITY_INFO_RAW_DER).toBe(
+      'securityInfoRawDer',
+    );
+    expect<string>(fakeBrowser.webRequest.OnAuthRequiredOptions.ASYNC_BLOCKING).toBe(
+      'asyncBlocking',
+    );
+    expect<string>(fakeBrowser.webRequest.IgnoredActionType.REDIRECT).toBe('redirect');
 
     const events = [
       fakeBrowser.webRequest.onBeforeRequest,
@@ -398,7 +411,8 @@ describe('Fake WebRequest API', () => {
       await fakeBrowser.webRequest.onHeadersReceived.trigger(details);
 
       expect(withAll.mock.calls[0][0].responseHeaders).toEqual(details.responseHeaders);
-      expect(withAll.mock.calls[0][0].securityInfo?.certificates[0].rawDER).toBe(rawDER);
+      expect(withAll.mock.calls[0][0].securityInfo?.certificates[0].rawDER).toEqual(rawDER);
+      expect(withAll.mock.calls[0][0].securityInfo?.certificates[0].rawDER).not.toBe(rawDER);
 
       expect(withSecurityInfoOnly.mock.calls[0][0].responseHeaders).toBeUndefined();
       expect(withSecurityInfoOnly.mock.calls[0][0].securityInfo).toEqual({
@@ -489,6 +503,64 @@ describe('Fake WebRequest API', () => {
   });
 
   describe('blocking responses, multiple listeners, and additional events', () => {
+    it('should support runtime enum values for RequestFilter.types and extraInfoSpec', async () => {
+      const listener = vi.fn();
+      fakeBrowser.webRequest.onBeforeRequest.addListener(
+        listener,
+        { urls: ['<all_urls>'], types: [fakeBrowser.webRequest.ResourceType.SCRIPT] },
+        [fakeBrowser.webRequest.OnBeforeRequestOptions.REQUEST_BODY],
+      );
+
+      const details: Browser.webRequest.OnBeforeRequestDetails = {
+        ...createBaseDetails({ type: 'script', method: 'POST' }),
+        requestBody: { formData: { a: ['1'] } },
+      };
+
+      await fakeBrowser.webRequest.onBeforeRequest.trigger(details);
+
+      expect(listener).toBeCalledTimes(1);
+      expect(listener).toBeCalledWith(details);
+    });
+
+    it('should isolate details per listener so in-place header mutations do not affect caller or sibling listeners', async () => {
+      const secondListener = vi.fn();
+
+      fakeBrowser.webRequest.onBeforeSendHeaders.addListener(
+        (details) => {
+          details.requestHeaders![0].value = 'Modified-UA';
+          details.requestHeaders!.push({ name: 'X-Injected', value: '1' });
+          return { requestHeaders: details.requestHeaders };
+        },
+        { urls: ['<all_urls>'] },
+        ['blocking', 'requestHeaders'],
+      );
+      fakeBrowser.webRequest.onBeforeSendHeaders.addListener(
+        secondListener,
+        { urls: ['<all_urls>'] },
+        ['requestHeaders'],
+      );
+
+      const callerDetails: Browser.webRequest.OnBeforeSendHeadersDetails = {
+        ...createBaseDetails(),
+        requestHeaders: [{ name: 'User-Agent', value: 'Original-UA' }],
+      };
+
+      const responses = await fakeBrowser.webRequest.onBeforeSendHeaders.trigger(callerDetails);
+
+      expect(callerDetails.requestHeaders).toEqual([{ name: 'User-Agent', value: 'Original-UA' }]);
+      expect(secondListener).toBeCalledTimes(1);
+      expect(secondListener.mock.calls[0][0].requestHeaders).toEqual([
+        { name: 'User-Agent', value: 'Original-UA' },
+      ]);
+      expect(secondListener.mock.calls[0][0].requestHeaders).not.toBe(callerDetails.requestHeaders);
+      expect(responses[0]).toEqual({
+        requestHeaders: [
+          { name: 'User-Agent', value: 'Modified-UA' },
+          { name: 'X-Injected', value: '1' },
+        ],
+      });
+    });
+
     it('should return responses from all matching listeners', async () => {
       const cancelListener = vi.fn((): Browser.webRequest.BlockingResponse => ({ cancel: true }));
       const redirectListener = vi.fn(
