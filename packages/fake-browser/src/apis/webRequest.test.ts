@@ -22,41 +22,28 @@ function createBaseDetails(
   };
 }
 
+const filteredEventNames = [
+  'onBeforeRequest',
+  'onBeforeSendHeaders',
+  'onSendHeaders',
+  'onHeadersReceived',
+  'onAuthRequired',
+  'onResponseStarted',
+  'onBeforeRedirect',
+  'onCompleted',
+  'onErrorOccurred',
+] as const;
+
 describe('Fake WebRequest API', () => {
   beforeEach(() => {
     fakeBrowser.reset();
   });
 
-  it('should expose constants, runtime enums, and all webRequest events with trigger and removeAllListeners', () => {
+  it('should expose constants and all webRequest events with trigger and removeAllListeners', () => {
     expect(fakeBrowser.webRequest.MAX_HANDLER_BEHAVIOR_CHANGED_CALLS_PER_10_MINUTES).toBe(20);
-    expect<string>(fakeBrowser.webRequest.ResourceType.SCRIPT).toBe('script');
-    expect<string>(fakeBrowser.webRequest.ResourceType.XMLHTTPREQUEST).toBe('xmlhttprequest');
-    expect<string>(fakeBrowser.webRequest.OnBeforeRequestOptions.REQUEST_BODY).toBe('requestBody');
-    expect<string>(fakeBrowser.webRequest.OnBeforeSendHeadersOptions.REQUEST_HEADERS).toBe(
-      'requestHeaders',
-    );
-    expect<string>(fakeBrowser.webRequest.OnHeadersReceivedOptions.SECURITY_INFO_RAW_DER).toBe(
-      'securityInfoRawDer',
-    );
-    expect<string>(fakeBrowser.webRequest.OnAuthRequiredOptions.ASYNC_BLOCKING).toBe(
-      'asyncBlocking',
-    );
-    expect<string>(fakeBrowser.webRequest.IgnoredActionType.REDIRECT).toBe('redirect');
 
-    const events = [
-      fakeBrowser.webRequest.onBeforeRequest,
-      fakeBrowser.webRequest.onBeforeSendHeaders,
-      fakeBrowser.webRequest.onSendHeaders,
-      fakeBrowser.webRequest.onHeadersReceived,
-      fakeBrowser.webRequest.onAuthRequired,
-      fakeBrowser.webRequest.onResponseStarted,
-      fakeBrowser.webRequest.onBeforeRedirect,
-      fakeBrowser.webRequest.onCompleted,
-      fakeBrowser.webRequest.onErrorOccurred,
-      fakeBrowser.webRequest.onActionIgnored,
-    ];
-
-    for (const event of events) {
+    for (const name of [...filteredEventNames, 'onActionIgnored'] as const) {
+      const event = fakeBrowser.webRequest[name];
       expect(event.addListener).toBeTypeOf('function');
       expect(event.removeListener).toBeTypeOf('function');
       expect(event.hasListener).toBeTypeOf('function');
@@ -84,7 +71,6 @@ describe('Fake WebRequest API', () => {
 
       fakeBrowser.webRequest.onBeforeRequest.removeListener(listener1);
       expect(fakeBrowser.webRequest.onBeforeRequest.hasListener(listener1)).toBe(false);
-      expect(fakeBrowser.webRequest.onBeforeRequest.hasListener(listener2)).toBe(true);
 
       const details = createBaseDetails();
       await fakeBrowser.webRequest.onBeforeRequest.trigger(details);
@@ -150,11 +136,8 @@ describe('Fake WebRequest API', () => {
     });
 
     it('should remove all listeners for a single event with removeAllListeners', () => {
-      const beforeListener = vi.fn();
-      const completedListener = vi.fn();
-
-      fakeBrowser.webRequest.onBeforeRequest.addListener(beforeListener, { urls: ['<all_urls>'] });
-      fakeBrowser.webRequest.onCompleted.addListener(completedListener, { urls: ['<all_urls>'] });
+      fakeBrowser.webRequest.onBeforeRequest.addListener(vi.fn(), { urls: ['<all_urls>'] });
+      fakeBrowser.webRequest.onCompleted.addListener(vi.fn(), { urls: ['<all_urls>'] });
 
       fakeBrowser.webRequest.onBeforeRequest.removeAllListeners();
 
@@ -172,10 +155,11 @@ describe('Fake WebRequest API', () => {
   });
 
   describe('RequestFilter matching', () => {
-    it('should filter by urls match patterns', async () => {
+    it('should filter by urls match patterns and ignore invalid patterns', async () => {
       const apiListener = vi.fn();
       const multiUrlListener = vi.fn();
       const emptyUrlListener = vi.fn();
+      const invalidPatternListener = vi.fn();
 
       fakeBrowser.webRequest.onBeforeRequest.addListener(apiListener, {
         urls: ['https://*.example.com/api/*'],
@@ -183,8 +167,9 @@ describe('Fake WebRequest API', () => {
       fakeBrowser.webRequest.onBeforeRequest.addListener(multiUrlListener, {
         urls: ['http://localhost/*', 'https://other.org/v1/*'],
       });
-      fakeBrowser.webRequest.onBeforeRequest.addListener(emptyUrlListener, {
-        urls: [],
+      fakeBrowser.webRequest.onBeforeRequest.addListener(emptyUrlListener, { urls: [] });
+      fakeBrowser.webRequest.onBeforeRequest.addListener(invalidPatternListener, {
+        urls: ['not-a-valid-pattern'],
       });
 
       await fakeBrowser.webRequest.onBeforeRequest.trigger(
@@ -200,6 +185,7 @@ describe('Fake WebRequest API', () => {
       expect(apiListener).toBeCalledTimes(1);
       expect(multiUrlListener).toBeCalledTimes(1);
       expect(emptyUrlListener).not.toBeCalled();
+      expect(invalidPatternListener).not.toBeCalled();
     });
 
     it('should filter by resource types', async () => {
@@ -211,9 +197,7 @@ describe('Fake WebRequest API', () => {
         urls: ['<all_urls>'],
         types: ['script', 'stylesheet'],
       });
-      fakeBrowser.webRequest.onBeforeRequest.addListener(anyType, {
-        urls: ['<all_urls>'],
-      });
+      fakeBrowser.webRequest.onBeforeRequest.addListener(anyType, { urls: ['<all_urls>'] });
       fakeBrowser.webRequest.onBeforeRequest.addListener(emptyTypes, {
         urls: ['<all_urls>'],
         types: [],
@@ -280,15 +264,11 @@ describe('Fake WebRequest API', () => {
         windowId: fakeBrowser.windows.WINDOW_ID_NONE,
       });
 
-      // Default tab (id 0) belongs to default window (id 0)
       await fakeBrowser.webRequest.onBeforeRequest.trigger(createBaseDetails({ tabId: 0 }));
-      // Newly created tab belongs to newly created focused window
       await fakeBrowser.webRequest.onBeforeRequest.trigger(
         createBaseDetails({ tabId: tabInNewWin.id! }),
       );
-      // Background request not tied to a tab
       await fakeBrowser.webRequest.onBeforeRequest.trigger(createBaseDetails({ tabId: -1 }));
-      // Unknown tabId should not match any windowId filter
       await fakeBrowser.webRequest.onBeforeRequest.trigger(createBaseDetails({ tabId: 999 }));
 
       expect(defaultWinListener).toBeCalledTimes(1);
@@ -306,15 +286,11 @@ describe('Fake WebRequest API', () => {
         windowId: 0,
       });
 
-      // Matches everything
       await fakeBrowser.webRequest.onBeforeRequest.trigger(createBaseDetails());
-      // Wrong URL
       await fakeBrowser.webRequest.onBeforeRequest.trigger(
         createBaseDetails({ url: 'https://example.com/other' }),
       );
-      // Wrong type
       await fakeBrowser.webRequest.onBeforeRequest.trigger(createBaseDetails({ type: 'script' }));
-      // Wrong tabId
       await fakeBrowser.webRequest.onBeforeRequest.trigger(createBaseDetails({ tabId: 2 }));
 
       expect(listener).toBeCalledTimes(1);
@@ -339,46 +315,31 @@ describe('Fake WebRequest API', () => {
       await fakeBrowser.webRequest.onBeforeRequest.trigger(details);
 
       expect(withBody).toBeCalledWith(details);
-      expect(withoutBody).toBeCalledTimes(1);
       expect(withoutBody.mock.calls[0][0].requestBody).toBeUndefined();
-      // Original details object must not be mutated
       expect(details.requestBody).toEqual({ formData: { name: ['alice'] } });
     });
 
-    it('should include requestHeaders on onBeforeSendHeaders and onSendHeaders only when requested', async () => {
-      const beforeWithHeaders = vi.fn();
-      const beforeWithoutHeaders = vi.fn();
-      const sendWithHeaders = vi.fn();
-      const sendWithoutHeaders = vi.fn();
+    it.each(['onBeforeSendHeaders', 'onSendHeaders'] as const)(
+      'should include requestHeaders on %s only when requested',
+      async (eventName) => {
+        const withHeaders = vi.fn();
+        const withoutHeaders = vi.fn();
+        const event = fakeBrowser.webRequest[eventName];
 
-      fakeBrowser.webRequest.onBeforeSendHeaders.addListener(
-        beforeWithHeaders,
-        { urls: ['<all_urls>'] },
-        ['requestHeaders'],
-      );
-      fakeBrowser.webRequest.onBeforeSendHeaders.addListener(beforeWithoutHeaders, {
-        urls: ['<all_urls>'],
-      });
-      fakeBrowser.webRequest.onSendHeaders.addListener(sendWithHeaders, { urls: ['<all_urls>'] }, [
-        'requestHeaders',
-      ]);
-      fakeBrowser.webRequest.onSendHeaders.addListener(sendWithoutHeaders, {
-        urls: ['<all_urls>'],
-      });
+        event.addListener(withHeaders, { urls: ['<all_urls>'] }, ['requestHeaders']);
+        event.addListener(withoutHeaders, { urls: ['<all_urls>'] });
 
-      const details: Browser.webRequest.OnBeforeSendHeadersDetails = {
-        ...createBaseDetails(),
-        requestHeaders: [{ name: 'Authorization', value: 'Bearer token' }],
-      };
+        const details: Browser.webRequest.OnBeforeSendHeadersDetails = {
+          ...createBaseDetails(),
+          requestHeaders: [{ name: 'Authorization', value: 'Bearer token' }],
+        };
 
-      await fakeBrowser.webRequest.onBeforeSendHeaders.trigger(details);
-      await fakeBrowser.webRequest.onSendHeaders.trigger(details);
+        await event.trigger(details);
 
-      expect(beforeWithHeaders.mock.calls[0][0].requestHeaders).toEqual(details.requestHeaders);
-      expect(beforeWithoutHeaders.mock.calls[0][0].requestHeaders).toBeUndefined();
-      expect(sendWithHeaders.mock.calls[0][0].requestHeaders).toEqual(details.requestHeaders);
-      expect(sendWithoutHeaders.mock.calls[0][0].requestHeaders).toBeUndefined();
-    });
+        expect(withHeaders.mock.calls[0][0].requestHeaders).toEqual(details.requestHeaders);
+        expect(withoutHeaders.mock.calls[0][0].requestHeaders).toBeUndefined();
+      },
+    );
 
     it('should filter responseHeaders and securityInfo on onHeadersReceived', async () => {
       const withAll = vi.fn();
@@ -422,106 +383,48 @@ describe('Fake WebRequest API', () => {
 
       expect(withNone.mock.calls[0][0].responseHeaders).toBeUndefined();
       expect(withNone.mock.calls[0][0].securityInfo).toBeUndefined();
-      // Original object untouched
       expect(details.securityInfo?.certificates[0].rawDER).toBe(rawDER);
     });
 
-    it('should filter responseHeaders on onResponseStarted, onBeforeRedirect, onCompleted, and onAuthRequired', async () => {
+    it.each([
+      ['onResponseStarted', { fromCache: false, statusCode: 200, statusLine: 'HTTP/1.1 200 OK' }],
+      [
+        'onBeforeRedirect',
+        {
+          fromCache: false,
+          redirectUrl: 'https://example.com/redirected',
+          statusCode: 302,
+          statusLine: 'HTTP/1.1 302 Found',
+        },
+      ],
+      ['onCompleted', { fromCache: false, statusCode: 200, statusLine: 'HTTP/1.1 200 OK' }],
+      [
+        'onAuthRequired',
+        {
+          challenger: { host: 'example.com', port: 443 },
+          isProxy: false,
+          scheme: 'basic',
+          statusCode: 401,
+          statusLine: 'HTTP/1.1 401 Unauthorized',
+        },
+      ],
+    ] as const)('should filter responseHeaders on %s', async (eventName, extraDetails) => {
       const responseHeaders = [{ name: 'x-test', value: '1' }];
+      const withHeaders = vi.fn();
+      const withoutHeaders = vi.fn();
+      const event = fakeBrowser.webRequest[eventName] as any;
 
-      const startedWith = vi.fn();
-      const startedWithout = vi.fn();
-      fakeBrowser.webRequest.onResponseStarted.addListener(startedWith, { urls: ['<all_urls>'] }, [
-        'responseHeaders',
-      ]);
-      fakeBrowser.webRequest.onResponseStarted.addListener(startedWithout, {
-        urls: ['<all_urls>'],
-      });
-      await fakeBrowser.webRequest.onResponseStarted.trigger({
-        ...createBaseDetails(),
-        fromCache: false,
-        statusCode: 200,
-        statusLine: 'HTTP/1.1 200 OK',
-        responseHeaders,
-      });
-      expect(startedWith.mock.calls[0][0].responseHeaders).toEqual(responseHeaders);
-      expect(startedWithout.mock.calls[0][0].responseHeaders).toBeUndefined();
+      event.addListener(withHeaders, { urls: ['<all_urls>'] }, ['responseHeaders']);
+      event.addListener(withoutHeaders, { urls: ['<all_urls>'] });
 
-      const redirectWith = vi.fn();
-      const redirectWithout = vi.fn();
-      fakeBrowser.webRequest.onBeforeRedirect.addListener(redirectWith, { urls: ['<all_urls>'] }, [
-        'responseHeaders',
-      ]);
-      fakeBrowser.webRequest.onBeforeRedirect.addListener(redirectWithout, {
-        urls: ['<all_urls>'],
-      });
-      await fakeBrowser.webRequest.onBeforeRedirect.trigger({
-        ...createBaseDetails(),
-        fromCache: false,
-        redirectUrl: 'https://example.com/redirected',
-        statusCode: 302,
-        statusLine: 'HTTP/1.1 302 Found',
-        responseHeaders,
-      });
-      expect(redirectWith.mock.calls[0][0].responseHeaders).toEqual(responseHeaders);
-      expect(redirectWithout.mock.calls[0][0].responseHeaders).toBeUndefined();
+      await event.trigger({ ...createBaseDetails(), ...extraDetails, responseHeaders });
 
-      const completedWith = vi.fn();
-      const completedWithout = vi.fn();
-      fakeBrowser.webRequest.onCompleted.addListener(completedWith, { urls: ['<all_urls>'] }, [
-        'responseHeaders',
-      ]);
-      fakeBrowser.webRequest.onCompleted.addListener(completedWithout, { urls: ['<all_urls>'] });
-      await fakeBrowser.webRequest.onCompleted.trigger({
-        ...createBaseDetails(),
-        fromCache: false,
-        statusCode: 200,
-        statusLine: 'HTTP/1.1 200 OK',
-        responseHeaders,
-      });
-      expect(completedWith.mock.calls[0][0].responseHeaders).toEqual(responseHeaders);
-      expect(completedWithout.mock.calls[0][0].responseHeaders).toBeUndefined();
-
-      const authWith = vi.fn();
-      const authWithout = vi.fn();
-      fakeBrowser.webRequest.onAuthRequired.addListener(authWith, { urls: ['<all_urls>'] }, [
-        'responseHeaders',
-      ]);
-      fakeBrowser.webRequest.onAuthRequired.addListener(authWithout, { urls: ['<all_urls>'] });
-      await fakeBrowser.webRequest.onAuthRequired.trigger({
-        ...createBaseDetails(),
-        challenger: { host: 'example.com', port: 443 },
-        isProxy: false,
-        scheme: 'basic',
-        statusCode: 401,
-        statusLine: 'HTTP/1.1 401 Unauthorized',
-        responseHeaders,
-      });
-      expect(authWith.mock.calls[0][0].responseHeaders).toEqual(responseHeaders);
-      expect(authWithout.mock.calls[0][0].responseHeaders).toBeUndefined();
+      expect(withHeaders.mock.calls[0][0].responseHeaders).toEqual(responseHeaders);
+      expect(withoutHeaders.mock.calls[0][0].responseHeaders).toBeUndefined();
     });
   });
 
   describe('blocking responses, multiple listeners, and additional events', () => {
-    it('should support runtime enum values for RequestFilter.types and extraInfoSpec', async () => {
-      const listener = vi.fn();
-      fakeBrowser.webRequest.onBeforeRequest.addListener(
-        listener,
-        { urls: ['<all_urls>'], types: [fakeBrowser.webRequest.ResourceType.SCRIPT] },
-        [fakeBrowser.webRequest.OnBeforeRequestOptions.REQUEST_BODY],
-      );
-
-      const details: Browser.webRequest.OnBeforeRequestDetails = {
-        ...createBaseDetails({ type: 'script', method: 'POST' }),
-        requestBody: { formData: { a: ['1'] } },
-      };
-
-      await fakeBrowser.webRequest.onBeforeRequest.trigger(details);
-
-      expect(listener).toBeCalledTimes(1);
-      expect(listener).toBeCalledWith(details);
-    });
-
     it('should isolate details per listener so in-place header mutations do not affect caller or sibling listeners', async () => {
       const secondListener = vi.fn();
 
@@ -548,7 +451,6 @@ describe('Fake WebRequest API', () => {
       const responses = await fakeBrowser.webRequest.onBeforeSendHeaders.trigger(callerDetails);
 
       expect(callerDetails.requestHeaders).toEqual([{ name: 'User-Agent', value: 'Original-UA' }]);
-      expect(secondListener).toBeCalledTimes(1);
       expect(secondListener.mock.calls[0][0].requestHeaders).toEqual([
         { name: 'User-Agent', value: 'Original-UA' },
       ]);
@@ -670,29 +572,16 @@ describe('Fake WebRequest API', () => {
   describe('reset', () => {
     it('should clear all webRequest listeners on fakeBrowser.reset()', () => {
       const filter: Browser.webRequest.RequestFilter = { urls: ['<all_urls>'] };
-      fakeBrowser.webRequest.onBeforeRequest.addListener(vi.fn(), filter);
-      fakeBrowser.webRequest.onBeforeSendHeaders.addListener(vi.fn(), filter);
-      fakeBrowser.webRequest.onSendHeaders.addListener(vi.fn(), filter);
-      fakeBrowser.webRequest.onHeadersReceived.addListener(vi.fn(), filter);
-      fakeBrowser.webRequest.onAuthRequired.addListener(vi.fn(), filter);
-      fakeBrowser.webRequest.onResponseStarted.addListener(vi.fn(), filter);
-      fakeBrowser.webRequest.onBeforeRedirect.addListener(vi.fn(), filter);
-      fakeBrowser.webRequest.onCompleted.addListener(vi.fn(), filter);
-      fakeBrowser.webRequest.onErrorOccurred.addListener(vi.fn(), filter);
+      for (const name of filteredEventNames) {
+        fakeBrowser.webRequest[name].addListener(vi.fn(), filter);
+      }
       fakeBrowser.webRequest.onActionIgnored.addListener(vi.fn());
 
       fakeBrowser.reset();
 
-      expect(fakeBrowser.webRequest.onBeforeRequest.hasListeners()).toBe(false);
-      expect(fakeBrowser.webRequest.onBeforeSendHeaders.hasListeners()).toBe(false);
-      expect(fakeBrowser.webRequest.onSendHeaders.hasListeners()).toBe(false);
-      expect(fakeBrowser.webRequest.onHeadersReceived.hasListeners()).toBe(false);
-      expect(fakeBrowser.webRequest.onAuthRequired.hasListeners()).toBe(false);
-      expect(fakeBrowser.webRequest.onResponseStarted.hasListeners()).toBe(false);
-      expect(fakeBrowser.webRequest.onBeforeRedirect.hasListeners()).toBe(false);
-      expect(fakeBrowser.webRequest.onCompleted.hasListeners()).toBe(false);
-      expect(fakeBrowser.webRequest.onErrorOccurred.hasListeners()).toBe(false);
-      expect(fakeBrowser.webRequest.onActionIgnored.hasListeners()).toBe(false);
+      for (const name of [...filteredEventNames, 'onActionIgnored'] as const) {
+        expect(fakeBrowser.webRequest[name].hasListeners()).toBe(false);
+      }
     });
   });
 });

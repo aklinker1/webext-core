@@ -1,184 +1,69 @@
+import { MatchPattern } from '@webext-core/match-patterns';
 import type { Browser } from '@wxt-dev/browser';
 
 import { EventForTesting } from '../types';
 import { callbackOrUndefined, promiseOrCallback } from '../utils/callback-utils';
 import { defineEventWithTrigger } from '../utils/defineEventWithTrigger';
-import { matchesUrlPattern } from '../utils/matchPattern';
 import { tabList } from './tabs';
 import { focusedWindowId } from './windows';
 
 const WINDOW_ID_CURRENT = -2;
 const WINDOW_ID_NONE = -1;
 
-const IgnoredActionType = {
-  AUTH_CREDENTIALS: 'auth_credentials',
-  REDIRECT: 'redirect',
-  REQUEST_HEADERS: 'request_headers',
-  RESPONSE_HEADERS: 'response_headers',
-} as typeof Browser.webRequest.IgnoredActionType;
+type WebRequestEventName =
+  | 'onAuthRequired'
+  | 'onBeforeRedirect'
+  | 'onBeforeRequest'
+  | 'onBeforeSendHeaders'
+  | 'onCompleted'
+  | 'onErrorOccurred'
+  | 'onHeadersReceived'
+  | 'onResponseStarted'
+  | 'onSendHeaders';
 
-const OnAuthRequiredOptions = {
-  RESPONSE_HEADERS: 'responseHeaders',
-  BLOCKING: 'blocking',
-  ASYNC_BLOCKING: 'asyncBlocking',
-  EXTRA_HEADERS: 'extraHeaders',
-} as typeof Browser.webRequest.OnAuthRequiredOptions;
+type WebRequestEventCallback<K extends WebRequestEventName> =
+  (typeof Browser.webRequest)[K] extends Browser.webRequest.WebRequestEvent<infer TCallback, any>
+    ? TCallback
+    : never;
 
-const OnBeforeRedirectOptions = {
-  RESPONSE_HEADERS: 'responseHeaders',
-  EXTRA_HEADERS: 'extraHeaders',
-} as typeof Browser.webRequest.OnBeforeRedirectOptions;
+type WebRequestEventExtraInfoSpec<K extends WebRequestEventName> =
+  (typeof Browser.webRequest)[K] extends Browser.webRequest.WebRequestEvent<any, infer TExtra>
+    ? TExtra
+    : never;
 
-const OnBeforeRequestOptions = {
-  BLOCKING: 'blocking',
-  REQUEST_BODY: 'requestBody',
-  EXTRA_HEADERS: 'extraHeaders',
-} as typeof Browser.webRequest.OnBeforeRequestOptions;
+type WebRequestEventWithTrigger<K extends WebRequestEventName> = Browser.webRequest.WebRequestEvent<
+  WebRequestEventCallback<K>,
+  WebRequestEventExtraInfoSpec<K>
+> &
+  EventForTesting<Parameters<WebRequestEventCallback<K>>, ReturnType<WebRequestEventCallback<K>>>;
 
-const OnBeforeSendHeadersOptions = {
-  REQUEST_HEADERS: 'requestHeaders',
-  BLOCKING: 'blocking',
-  EXTRA_HEADERS: 'extraHeaders',
-} as typeof Browser.webRequest.OnBeforeSendHeadersOptions;
-
-const OnCompletedOptions = {
-  RESPONSE_HEADERS: 'responseHeaders',
-  EXTRA_HEADERS: 'extraHeaders',
-} as typeof Browser.webRequest.OnCompletedOptions;
-
-const OnErrorOccurredOptions = {
-  EXTRA_HEADERS: 'extraHeaders',
-} as typeof Browser.webRequest.OnErrorOccurredOptions;
-
-const OnHeadersReceivedOptions = {
-  BLOCKING: 'blocking',
-  EXTRA_HEADERS: 'extraHeaders',
-  RESPONSE_HEADERS: 'responseHeaders',
-  SECURITY_INFO: 'securityInfo',
-  SECURITY_INFO_RAW_DER: 'securityInfoRawDer',
-} as typeof Browser.webRequest.OnHeadersReceivedOptions;
-
-const OnResponseStartedOptions = {
-  RESPONSE_HEADERS: 'responseHeaders',
-  EXTRA_HEADERS: 'extraHeaders',
-} as typeof Browser.webRequest.OnResponseStartedOptions;
-
-const OnSendHeadersOptions = {
-  REQUEST_HEADERS: 'requestHeaders',
-  EXTRA_HEADERS: 'extraHeaders',
-} as typeof Browser.webRequest.OnSendHeadersOptions;
-
-const ResourceType = {
-  MAIN_FRAME: 'main_frame',
-  SUB_FRAME: 'sub_frame',
-  STYLESHEET: 'stylesheet',
-  SCRIPT: 'script',
-  IMAGE: 'image',
-  FONT: 'font',
-  OBJECT: 'object',
-  XMLHTTPREQUEST: 'xmlhttprequest',
-  PING: 'ping',
-  CSP_REPORT: 'csp_report',
-  MEDIA: 'media',
-  WEBSOCKET: 'websocket',
-  WEBBUNDLE: 'webbundle',
-  OTHER: 'other',
-} as typeof Browser.webRequest.ResourceType;
-
-export type WebRequestOverrides = Pick<
-  typeof Browser.webRequest,
-  | 'handlerBehaviorChanged'
-  | 'IgnoredActionType'
-  | 'OnAuthRequiredOptions'
-  | 'OnBeforeRedirectOptions'
-  | 'OnBeforeRequestOptions'
-  | 'OnBeforeSendHeadersOptions'
-  | 'OnCompletedOptions'
-  | 'OnErrorOccurredOptions'
-  | 'OnHeadersReceivedOptions'
-  | 'OnResponseStartedOptions'
-  | 'OnSendHeadersOptions'
-  | 'ResourceType'
-> & {
+export type WebRequestOverrides = Pick<typeof Browser.webRequest, 'handlerBehaviorChanged'> & {
   resetState(): void;
   onActionIgnored: EventForTesting<
-    [
-      details: {
-        action: `${Browser.webRequest.IgnoredActionType}`;
-        requestId: string;
-      },
-    ]
+    Parameters<Parameters<typeof Browser.webRequest.onActionIgnored.addListener>[0]>
   >;
-  onAuthRequired: EventForTesting<
-    [
-      details: Browser.webRequest.OnAuthRequiredDetails,
-      asyncCallback?: (response: Browser.webRequest.BlockingResponse) => void,
-    ],
-    Browser.webRequest.BlockingResponse | undefined
+} & {
+  [K in WebRequestEventName]: EventForTesting<
+    Parameters<WebRequestEventCallback<K>>,
+    ReturnType<WebRequestEventCallback<K>>
   >;
-  onBeforeRedirect: EventForTesting<[details: Browser.webRequest.OnBeforeRedirectDetails]>;
-  onBeforeRequest: EventForTesting<
-    [details: Browser.webRequest.OnBeforeRequestDetails],
-    Browser.webRequest.BlockingResponse | undefined
-  >;
-  onBeforeSendHeaders: EventForTesting<
-    [details: Browser.webRequest.OnBeforeSendHeadersDetails],
-    Browser.webRequest.BlockingResponse | undefined
-  >;
-  onCompleted: EventForTesting<[details: Browser.webRequest.OnCompletedDetails]>;
-  onErrorOccurred: EventForTesting<[details: Browser.webRequest.OnErrorOccurredDetails]>;
-  onHeadersReceived: EventForTesting<
-    [details: Browser.webRequest.OnHeadersReceivedDetails],
-    Browser.webRequest.BlockingResponse | undefined
-  >;
-  onResponseStarted: EventForTesting<[details: Browser.webRequest.OnResponseStartedDetails]>;
-  onSendHeaders: EventForTesting<[details: Browser.webRequest.OnSendHeadersDetails]>;
 };
 
-type WebRequestCallback<TDetails extends WebRequestDetailFields> = (
-  details: TDetails,
-  ...rest: any[]
-) => any;
-
-type WebRequestDetailFields = Pick<Browser.webRequest.WebRequestDetails, 'url' | 'type' | 'tabId'>;
-
-type WebRequestEventWithTrigger<
-  TDetails extends WebRequestDetailFields,
-  TCallback extends WebRequestCallback<TDetails>,
-  TExtraInfoSpec extends string[],
-> = Browser.webRequest.WebRequestEvent<TCallback, TExtraInfoSpec> & {
-  /** Manually trigger the event and return the results from all matching active listeners. */
-  trigger(...args: Parameters<TCallback>): Promise<ReturnType<TCallback>[]>;
-  /** Remove all listeners from the event. */
-  removeAllListeners(): void;
-};
-
-interface RegisteredListener<TCallback, TExtraInfoSpec extends string[]> {
-  callback: TCallback;
-  filter: Browser.webRequest.RequestFilter;
-  extraInfoSpec?: TExtraInfoSpec;
-}
-
-interface DefineWebRequestEventOptions<TDetails, TExtraInfoSpec extends string[]> {
-  /**
-   * Maps optional detail properties to the `extraInfoSpec` value(s) required to include them in the
-   * `details` object delivered to listeners.
-   */
-  extraInfoFields?: Partial<Record<keyof TDetails, TExtraInfoSpec[number][]>>;
-  /** Optional hook to further filter `details` based on `extraInfoSpec`. */
-  transformDetails?: (details: TDetails, extraInfoSpec?: TExtraInfoSpec) => TDetails;
+function matchesUrl(pattern: string, url: string): boolean {
+  try {
+    return new MatchPattern(pattern).includes(url);
+  } catch {
+    return false;
+  }
 }
 
 function matchesFilter(
   filter: Browser.webRequest.RequestFilter | undefined,
-  details: WebRequestDetailFields,
+  details: Pick<Browser.webRequest.WebRequestDetails, 'url' | 'type' | 'tabId'>,
 ): boolean {
   if (!filter) return true;
 
-  if (
-    filter.urls != null &&
-    !filter.urls.some((pattern) => matchesUrlPattern(pattern, details.url))
-  ) {
+  if (filter.urls != null && !filter.urls.some((pattern) => matchesUrl(pattern, details.url))) {
     return false;
   }
 
@@ -204,89 +89,71 @@ function matchesFilter(
   return true;
 }
 
-function cloneFilter(filter: Browser.webRequest.RequestFilter): Browser.webRequest.RequestFilter {
-  if (!filter) return filter;
-  return {
-    ...filter,
-    urls: filter.urls ? [...filter.urls] : filter.urls,
-    types: filter.types ? [...filter.types] : filter.types,
-  };
-}
-
-function applyExtraInfoSpec<
-  TDetails extends WebRequestDetailFields,
-  TExtraInfoSpec extends string[],
->(
+function applyExtraInfoSpec<TDetails extends Record<string, any>>(
   details: TDetails,
-  extraInfoSpec: TExtraInfoSpec | undefined,
-  options?: DefineWebRequestEventOptions<TDetails, TExtraInfoSpec>,
+  extraInfoSpec?: readonly string[],
 ): TDetails {
-  let result = structuredClone(details);
+  const result = structuredClone(details);
+  const has = (opt: string) => extraInfoSpec?.includes(opt) ?? false;
 
-  if (options?.extraInfoFields) {
-    for (const [field, requiredOptions] of Object.entries(options.extraInfoFields) as [
-      keyof TDetails,
-      TExtraInfoSpec[number][] | undefined,
-    ][]) {
-      if (!requiredOptions || !(field in result) || result[field] === undefined) continue;
-      const isAllowed = requiredOptions.some((opt) => extraInfoSpec?.includes(opt));
-      if (!isAllowed) {
-        delete result[field];
+  if ('requestBody' in result && !has('requestBody')) delete result.requestBody;
+  if ('requestHeaders' in result && !has('requestHeaders')) delete result.requestHeaders;
+  if ('responseHeaders' in result && !has('responseHeaders')) delete result.responseHeaders;
+  if ('securityInfo' in result && result.securityInfo) {
+    if (!has('securityInfo') && !has('securityInfoRawDer')) {
+      delete result.securityInfo;
+    } else if (!has('securityInfoRawDer') && Array.isArray(result.securityInfo.certificates)) {
+      for (const cert of result.securityInfo.certificates) {
+        delete cert.rawDER;
       }
     }
-  }
-
-  if (options?.transformDetails) {
-    result = options.transformDetails(result, extraInfoSpec);
   }
 
   return result;
 }
 
-function defineWebRequestEvent<
-  TDetails extends WebRequestDetailFields,
-  TCallback extends WebRequestCallback<TDetails>,
-  TExtraInfoSpec extends string[],
->(
-  options?: DefineWebRequestEventOptions<TDetails, TExtraInfoSpec>,
-): WebRequestEventWithTrigger<TDetails, TCallback, TExtraInfoSpec> {
-  const listeners: RegisteredListener<TCallback, TExtraInfoSpec>[] = [];
+function defineWebRequestEvent<K extends WebRequestEventName>(): WebRequestEventWithTrigger<K> {
+  type TCallback = WebRequestEventCallback<K>;
+  type TExtraInfoSpec = WebRequestEventExtraInfoSpec<K>;
+
+  const listeners = new Map<
+    TCallback,
+    { filter: Browser.webRequest.RequestFilter; extraInfoSpec?: TExtraInfoSpec }
+  >();
 
   return {
-    hasListener(callback) {
-      return listeners.some((l) => l.callback === callback);
-    },
-    hasListeners() {
-      return listeners.length > 0;
-    },
+    hasListener: (callback) => listeners.has(callback),
+    hasListeners: () => listeners.size > 0,
     addListener(callback, filter, extraInfoSpec) {
-      const entry: RegisteredListener<TCallback, TExtraInfoSpec> = {
-        callback,
-        filter: cloneFilter(filter),
+      listeners.set(callback, {
+        filter: filter
+          ? {
+              ...filter,
+              urls: filter.urls ? [...filter.urls] : filter.urls,
+              types: filter.types ? [...filter.types] : filter.types,
+            }
+          : filter,
         extraInfoSpec: extraInfoSpec ? ([...extraInfoSpec] as TExtraInfoSpec) : undefined,
-      };
-      const existingIndex = listeners.findIndex((l) => l.callback === callback);
-      if (existingIndex >= 0) {
-        listeners[existingIndex] = entry;
-      } else {
-        listeners.push(entry);
-      }
+      });
     },
     removeListener(callback) {
-      const index = listeners.findIndex((l) => l.callback === callback);
-      if (index >= 0) listeners.splice(index, 1);
+      listeners.delete(callback);
     },
     removeAllListeners() {
-      listeners.length = 0;
+      listeners.clear();
     },
     async trigger(...args) {
-      const [details, ...rest] = args;
-      const matchingListeners = listeners.filter((l) => matchesFilter(l.filter, details));
+      const [details, ...rest] = args as unknown as [
+        Browser.webRequest.WebRequestDetails,
+        ...unknown[],
+      ];
+      const matching = [...listeners.entries()].filter(([, { filter }]) =>
+        matchesFilter(filter, details),
+      );
       return await Promise.all(
-        matchingListeners.map((l) => {
-          const filteredDetails = applyExtraInfoSpec(details, l.extraInfoSpec, options);
-          return l.callback(filteredDetails, ...rest);
-        }),
+        matching.map(([callback, { extraInfoSpec }]) =>
+          (callback as (...a: any[]) => any)(applyExtraInfoSpec(details, extraInfoSpec), ...rest),
+        ),
       );
     },
     addRules() {
@@ -301,147 +168,25 @@ function defineWebRequestEvent<
   };
 }
 
-const onActionIgnored =
-  defineEventWithTrigger<
-    (details: { action: `${Browser.webRequest.IgnoredActionType}`; requestId: string }) => void
-  >();
-
-const onAuthRequired = defineWebRequestEvent<
-  Browser.webRequest.OnAuthRequiredDetails,
-  (
-    details: Browser.webRequest.OnAuthRequiredDetails,
-    asyncCallback?: (response: Browser.webRequest.BlockingResponse) => void,
-  ) => Browser.webRequest.BlockingResponse | undefined,
-  `${Browser.webRequest.OnAuthRequiredOptions}`[]
->({
-  extraInfoFields: {
-    responseHeaders: ['responseHeaders'],
-  },
-});
-
-const onBeforeRedirect = defineWebRequestEvent<
-  Browser.webRequest.OnBeforeRedirectDetails,
-  (details: Browser.webRequest.OnBeforeRedirectDetails) => void,
-  `${Browser.webRequest.OnBeforeRedirectOptions}`[]
->({
-  extraInfoFields: {
-    responseHeaders: ['responseHeaders'],
-  },
-});
-
-const onBeforeRequest = defineWebRequestEvent<
-  Browser.webRequest.OnBeforeRequestDetails,
-  (
-    details: Browser.webRequest.OnBeforeRequestDetails,
-  ) => Browser.webRequest.BlockingResponse | undefined,
-  `${Browser.webRequest.OnBeforeRequestOptions}`[]
->({
-  extraInfoFields: {
-    requestBody: ['requestBody'],
-  },
-});
-
-const onBeforeSendHeaders = defineWebRequestEvent<
-  Browser.webRequest.OnBeforeSendHeadersDetails,
-  (
-    details: Browser.webRequest.OnBeforeSendHeadersDetails,
-  ) => Browser.webRequest.BlockingResponse | undefined,
-  `${Browser.webRequest.OnBeforeSendHeadersOptions}`[]
->({
-  extraInfoFields: {
-    requestHeaders: ['requestHeaders'],
-  },
-});
-
-const onCompleted = defineWebRequestEvent<
-  Browser.webRequest.OnCompletedDetails,
-  (details: Browser.webRequest.OnCompletedDetails) => void,
-  `${Browser.webRequest.OnCompletedOptions}`[]
->({
-  extraInfoFields: {
-    responseHeaders: ['responseHeaders'],
-  },
-});
-
-const onErrorOccurred = defineWebRequestEvent<
-  Browser.webRequest.OnErrorOccurredDetails,
-  (details: Browser.webRequest.OnErrorOccurredDetails) => void,
-  `${Browser.webRequest.OnErrorOccurredOptions}`[]
->();
-
-const onHeadersReceived = defineWebRequestEvent<
-  Browser.webRequest.OnHeadersReceivedDetails,
-  (
-    details: Browser.webRequest.OnHeadersReceivedDetails,
-  ) => Browser.webRequest.BlockingResponse | undefined,
-  `${Browser.webRequest.OnHeadersReceivedOptions}`[]
->({
-  extraInfoFields: {
-    responseHeaders: ['responseHeaders'],
-    securityInfo: ['securityInfo', 'securityInfoRawDer'],
-  },
-  transformDetails(details, extraInfoSpec) {
-    if (
-      details.securityInfo &&
-      !extraInfoSpec?.includes('securityInfoRawDer') &&
-      details.securityInfo.certificates.some((cert) => 'rawDER' in cert)
-    ) {
-      return {
-        ...details,
-        securityInfo: {
-          ...details.securityInfo,
-          certificates: details.securityInfo.certificates.map(({ rawDER: _, ...cert }) => cert),
-        },
-      };
-    }
-    return details;
-  },
-});
-
-const onResponseStarted = defineWebRequestEvent<
-  Browser.webRequest.OnResponseStartedDetails,
-  (details: Browser.webRequest.OnResponseStartedDetails) => void,
-  `${Browser.webRequest.OnResponseStartedOptions}`[]
->({
-  extraInfoFields: {
-    responseHeaders: ['responseHeaders'],
-  },
-});
-
-const onSendHeaders = defineWebRequestEvent<
-  Browser.webRequest.OnSendHeadersDetails,
-  (details: Browser.webRequest.OnSendHeadersDetails) => void,
-  `${Browser.webRequest.OnSendHeadersOptions}`[]
->({
-  extraInfoFields: {
-    requestHeaders: ['requestHeaders'],
-  },
-});
+const events = {
+  onActionIgnored:
+    defineEventWithTrigger<Parameters<typeof Browser.webRequest.onActionIgnored.addListener>[0]>(),
+  onAuthRequired: defineWebRequestEvent<'onAuthRequired'>(),
+  onBeforeRedirect: defineWebRequestEvent<'onBeforeRedirect'>(),
+  onBeforeRequest: defineWebRequestEvent<'onBeforeRequest'>(),
+  onBeforeSendHeaders: defineWebRequestEvent<'onBeforeSendHeaders'>(),
+  onCompleted: defineWebRequestEvent<'onCompleted'>(),
+  onErrorOccurred: defineWebRequestEvent<'onErrorOccurred'>(),
+  onHeadersReceived: defineWebRequestEvent<'onHeadersReceived'>(),
+  onResponseStarted: defineWebRequestEvent<'onResponseStarted'>(),
+  onSendHeaders: defineWebRequestEvent<'onSendHeaders'>(),
+};
 
 export const webRequest: WebRequestOverrides = {
-  // Enums
-  IgnoredActionType,
-  OnAuthRequiredOptions,
-  OnBeforeRedirectOptions,
-  OnBeforeRequestOptions,
-  OnBeforeSendHeadersOptions,
-  OnCompletedOptions,
-  OnErrorOccurredOptions,
-  OnHeadersReceivedOptions,
-  OnResponseStartedOptions,
-  OnSendHeadersOptions,
-  ResourceType,
   resetState() {
-    onActionIgnored.removeAllListeners();
-    onAuthRequired.removeAllListeners();
-    onBeforeRedirect.removeAllListeners();
-    onBeforeRequest.removeAllListeners();
-    onBeforeSendHeaders.removeAllListeners();
-    onCompleted.removeAllListeners();
-    onErrorOccurred.removeAllListeners();
-    onHeadersReceived.removeAllListeners();
-    onResponseStarted.removeAllListeners();
-    onSendHeaders.removeAllListeners();
+    for (const event of Object.values(events)) {
+      event.removeAllListeners();
+    }
   },
   handlerBehaviorChanged(arg1?) {
     const callback = callbackOrUndefined(arg1);
@@ -449,14 +194,5 @@ export const webRequest: WebRequestOverrides = {
       // No-op in memory
     });
   },
-  onActionIgnored,
-  onAuthRequired,
-  onBeforeRedirect,
-  onBeforeRequest,
-  onBeforeSendHeaders,
-  onCompleted,
-  onErrorOccurred,
-  onHeadersReceived,
-  onResponseStarted,
-  onSendHeaders,
+  ...events,
 };
