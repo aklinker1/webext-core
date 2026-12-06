@@ -188,6 +188,36 @@ describe('Fake WebRequest API', () => {
       expect(invalidPatternListener).not.toBeCalled();
     });
 
+    it('should match extension-scheme URLs for <all_urls> and explicit extension patterns', async () => {
+      const allUrlsListener = vi.fn();
+      const httpWildcardListener = vi.fn();
+      const specificExtensionListener = vi.fn();
+
+      fakeBrowser.webRequest.onBeforeRequest.addListener(allUrlsListener, {
+        urls: ['<all_urls>'],
+      });
+      fakeBrowser.webRequest.onBeforeRequest.addListener(httpWildcardListener, {
+        urls: ['*://*/*'],
+      });
+      fakeBrowser.webRequest.onBeforeRequest.addListener(specificExtensionListener, {
+        urls: ['chrome-extension://abcdef/*'],
+      });
+
+      await fakeBrowser.webRequest.onBeforeRequest.trigger(
+        createBaseDetails({ url: 'chrome-extension://abcdef/chunk.js' }),
+      );
+      await fakeBrowser.webRequest.onBeforeRequest.trigger(
+        createBaseDetails({ url: 'moz-extension://1234-5678/background.js' }),
+      );
+      await fakeBrowser.webRequest.onBeforeRequest.trigger(
+        createBaseDetails({ url: 'https://abcdef/chunk.js' }),
+      );
+
+      expect(allUrlsListener).toBeCalledTimes(3);
+      expect(httpWildcardListener).toBeCalledTimes(1);
+      expect(specificExtensionListener).toBeCalledTimes(1);
+    });
+
     it('should filter by resource types', async () => {
       const scriptOrCss = vi.fn();
       const anyType = vi.fn();

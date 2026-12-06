@@ -49,8 +49,25 @@ export type WebRequestOverrides = Pick<typeof Browser.webRequest, 'handlerBehavi
   >;
 };
 
+const EXTENSION_PROTOCOLS = new Set([
+  'chrome-extension:',
+  'moz-extension:',
+  'safari-web-extension:',
+]);
+
 function matchesUrl(pattern: string, url: string): boolean {
   try {
+    const parsed = new URL(url);
+    if (EXTENSION_PROTOCOLS.has(parsed.protocol)) {
+      if (pattern === '<all_urls>') return true;
+      const prefix = `${parsed.protocol}//`;
+      if (pattern.startsWith(prefix)) {
+        return new MatchPattern(`https://${pattern.slice(prefix.length)}`).includes(
+          `https://${parsed.href.slice(prefix.length)}`,
+        );
+      }
+      return false;
+    }
     return new MatchPattern(pattern).includes(url);
   } catch {
     return false;
