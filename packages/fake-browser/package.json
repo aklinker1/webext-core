@@ -54,6 +54,7 @@
     "prepack": "bun run build"
   },
   "dependencies": {
+    "@webext-core/match-patterns": "workspace:*",
     "@wxt-dev/browser": "*",
     "lodash.merge": "^4.6.2"
   },
