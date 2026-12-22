@@ -49,4 +49,40 @@ describe('tabs', () => {
       expect(window2Tabs[0].url).toBe('https://window2.com');
     });
   });
+
+  describe('remove', () => {
+    it('should remove the tab and trigger onRemoved with its windowId', async () => {
+      const listener = vi.fn();
+      fakeBrowser.tabs.onRemoved.addListener(listener);
+      const tab = await fakeBrowser.tabs.create({ url: 'https://example.com' });
+
+      await fakeBrowser.tabs.remove(tab.id!);
+
+      const tabs = await fakeBrowser.tabs.query({});
+      expect(tabs.map((t) => t.id)).toEqual([0]); // default tab
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener).toHaveBeenCalledWith(tab.id, {
+        windowId: tab.windowId,
+        isWindowClosing: false,
+      });
+    });
+
+    it("should not affect another window whose id matches the tab's id", async () => {
+      const listener = vi.fn();
+      fakeBrowser.tabs.onRemoved.addListener(listener);
+      const window1 = await fakeBrowser.windows.create();
+      const window2 = await fakeBrowser.windows.create();
+      const tab = await fakeBrowser.tabs.create({ windowId: window2!.id });
+      expect(tab.id).toBe(window1!.id);
+
+      await fakeBrowser.tabs.remove(tab.id!);
+
+      expect(listener).toHaveBeenCalledWith(tab.id, {
+        windowId: window2!.id,
+        isWindowClosing: false,
+      });
+      const windows = await fakeBrowser.windows.getAll();
+      expect(windows.map((w) => w.id)).toEqual([0, window1!.id]); // default window + window1
+    });
+  });
 });

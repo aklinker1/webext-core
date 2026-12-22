@@ -245,7 +245,7 @@ export const tabs: TabsOverrides = {
         const index = tabList.findIndex((tab) => tab.id === id);
         if (index >= 0) {
           const [removed] = tabList.splice(index, 1);
-          const window = await windows.get(removed.id!, { populate: true });
+          const window = await windows.get(removed.windowId, { populate: true });
           await onRemoved.trigger(id, { isWindowClosing: false, windowId: window.id! });
           if (!window.tabs?.length) await windows.remove(window.id!);
         }
