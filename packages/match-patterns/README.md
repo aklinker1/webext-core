@@ -31,6 +31,8 @@ Not all protocols are supported. Open a PR to add support.
 - [x] `<all_urls>`
 - [x] `https` protocol
 - [x] `http` protocol
+- [x] `wss` protocol
+- [x] `ws` protocol
 - [x] `file` protocol
 - [ ] `ftp` protocol
 - [ ] `urn` protocol
