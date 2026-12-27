@@ -72,8 +72,8 @@ describe('MatchPattern', () => {
           matches: [
             'http://example.org/',
             'https://a.org/some/path/',
-            // 'ws://sockets.somewhere.org/',
-            // 'wss://ws.example.com/stuff/',
+            'ws://sockets.somewhere.org/',
+            'wss://ws.example.com/stuff/',
           ],
           nonMatches: ['tp://ftp.example.org/', 'file:///a/'],
         },
@@ -85,8 +85,8 @@ describe('MatchPattern', () => {
             'http://a.mozilla.org/',
             'http://a.b.mozilla.org/',
             'https://b.mozilla.org/path/',
-            // 'ws://ws.mozilla.org/',
-            // 'wss://secure.mozilla.org/something',
+            'ws://ws.mozilla.org/',
+            'wss://secure.mozilla.org/something',
           ],
           nonMatches: ['ftp://mozilla.org/', 'http://mozilla.com/', 'http://firefox.org/'],
         },
@@ -95,8 +95,8 @@ describe('MatchPattern', () => {
           matches: [
             'http://mozilla.org/',
             'https://mozilla.org/',
-            // 'ws://mozilla.org/',
-            // 'wss://mozilla.org/',
+            'ws://mozilla.org/',
+            'wss://mozilla.org/',
           ],
           nonMatches: ['ftp://mozilla.org/', 'http://a.mozilla.org/', 'http://mozilla.org/a'],
         },
@@ -210,6 +210,8 @@ describe('MatchPattern', () => {
       it.each([
         ['*://google.com/search', 'http://google.com/search', true],
         ['*://google.com/search', 'https://google.com/search', true],
+        ['*://google.com/search', 'ws://google.com/search', true],
+        ['*://google.com/search', 'wss://google.com/search', true],
         ['*://google.com/search', 'file://google.com/search', false],
         ['*://google.com/search', 'ftp://google.com/search', false],
         ['*://google.com/search', 'urn://google.com/search', false],
@@ -218,7 +220,7 @@ describe('MatchPattern', () => {
       });
     });
 
-    describe.each(['http', 'https'])('%s protocol', (protocol) => {
+    describe.each(['http', 'https', 'ws', 'wss'])('%s protocol', (protocol) => {
       it.each([
         [`${protocol}://google.com/*`, `${protocol}://google.com/search1`, true],
         [`${protocol}://google.com/*`, `${protocol}://google.com/search2`, true],
@@ -229,6 +231,15 @@ describe('MatchPattern', () => {
       ])('should parse "%s", when "%s" is checked, return %s', (pattern, url, expected) => {
         expect(new MatchPattern(pattern).includes(url)).toBe(expected);
       });
+    });
+
+    it.each([
+      ['http://google.com/*', 'ws://google.com/search'],
+      ['https://google.com/*', 'wss://google.com/search'],
+      ['ws://google.com/*', 'wss://google.com/search'],
+      ['wss://google.com/*', 'ws://google.com/search'],
+    ])('should return false for "%s" and "%s"', (pattern, url) => {
+      expect(new MatchPattern(pattern).includes(url)).toBe(false);
     });
 
     describe('file protocol', () => {

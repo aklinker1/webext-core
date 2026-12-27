@@ -36,7 +36,7 @@ export class MatchPattern {
       validateHostname(matchPattern, hostname);
       validatePathname(matchPattern, pathname);
 
-      this.protocolMatches = protocol === '*' ? ['http', 'https'] : [protocol];
+      this.protocolMatches = protocol === '*' ? ['http', 'https', 'ws', 'wss'] : [protocol];
       this.hostnameMatch = hostname;
       this.pathnameMatch = pathname;
     }
@@ -54,6 +54,8 @@ export class MatchPattern {
     return !!this.protocolMatches.find((protocol) => {
       if (protocol === 'http') return this.isHttpMatch(u);
       if (protocol === 'https') return this.isHttpsMatch(u);
+      if (protocol === 'ws') return this.isWsMatch(u);
+      if (protocol === 'wss') return this.isWssMatch(u);
       if (protocol === 'file') return this.isFileMatch(u);
       if (protocol === 'ftp') return this.isFtpMatch(u);
       if (protocol === 'urn') return this.isUrnMatch(u);
@@ -66,6 +68,14 @@ export class MatchPattern {
 
   private isHttpsMatch(url: URL): boolean {
     return url.protocol === 'https:' && this.isHostPathMatch(url);
+  }
+
+  private isWsMatch(url: URL): boolean {
+    return url.protocol === 'ws:' && this.isHostPathMatch(url);
+  }
+
+  private isWssMatch(url: URL): boolean {
+    return url.protocol === 'wss:' && this.isHostPathMatch(url);
   }
 
   private isHostPathMatch(url: URL): boolean {
